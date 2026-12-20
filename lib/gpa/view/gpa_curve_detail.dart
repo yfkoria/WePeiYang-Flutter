@@ -12,9 +12,23 @@ import 'package:we_pei_yang_flutter/gpa/model/gpa_model.dart';
 import 'package:we_pei_yang_flutter/gpa/model/gpa_notifier.dart';
 
 import '../../commons/themes/wpy_theme.dart';
+import '../../commons/widgets/scroll_synchronizer.dart';
 
 /// 构建wpy_page中的gpa部分
-class GPAPreview extends StatelessWidget {
+class GPAPreview extends StatefulWidget {
+  @override
+  State<GPAPreview> createState() => _GPAPreviewState();
+}
+
+class _GPAPreviewState extends State<GPAPreview> {
+  final _scrollController = ScrollController();
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     var hideGPA = context.select<GPANotifier, bool>((p) => p.hideGPA);
@@ -47,14 +61,26 @@ class GPAPreview extends StatelessWidget {
       child: Card(
         elevation: 2,
         color: WpyTheme.of(context).get(WpyColorKey.primaryBackgroundColor),
-        child: Padding(
-          padding: const EdgeInsets.all(8.0),
-          child: Column(children: <Widget>[
-            //_CurveText(),
-            SizedBox(height: 45.h),
-            _GPAIntro(),
-            GPACurve(GPAColor.blue(context), isPreview: true),
-          ]),
+        child: SynchronizedScrollArea(
+          inner: _scrollController,
+          builder: (context, physics) => SingleChildScrollView(
+            controller: _scrollController,
+            physics: physics,
+            padding: const EdgeInsets.all(8.0),
+            child: Column(children: <Widget>[
+              SizedBox(height: 45.h),
+              LayoutBuilder(
+                builder: (context, constraints) => FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(minWidth: constraints.maxWidth),
+                    child: _GPAIntro(),
+                  ),
+                ),
+              ),
+              GPACurve(GPAColor.blue(context), isPreview: true),
+            ]),
+          ),
         ),
       ),
     );
@@ -80,6 +106,7 @@ class _GPAIntro extends StatelessWidget {
     var quietPvd = context.read<GPANotifier>();
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+      spacing: 12.w,
       children: <Widget>[
         InkResponse(
           onTap: () => quietPvd.type = 0,
