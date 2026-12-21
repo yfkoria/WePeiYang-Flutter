@@ -43,14 +43,12 @@ import 'commons/util/router_manager.dart';
 import 'commons/util/storage_util.dart';
 import 'commons/util/text_util.dart';
 import 'commons/util/toast_provider.dart';
-import 'commons/widgets/wpy_pic.dart';
 import 'feedback/model/feedback_providers.dart';
 import 'feedback/network/post.dart';
 import 'gpa/model/gpa_notifier.dart';
 import 'lost_and_found/module/lost_and_found_providers.dart';
 import 'message/model/message_provider.dart';
 import 'schedule/model/course_provider.dart';
-import 'schedule/model/exam_provider.dart';
 import 'schedule/schedule_providers.dart';
 
 /// 应用入口
@@ -680,9 +678,8 @@ class _SplashScreenState extends State<SplashScreen> {
       return;
     }
 
-    /// 读取gpa、考表、课程表的缓存
+    /// 读取gpa、课程表的缓存
     context.read<GPANotifier>().readPref();
-    context.read<ExamProvider>().readPref();
     context.read<CourseProvider>().readPref();
 
     /// 如果登录过，尝试刷新token

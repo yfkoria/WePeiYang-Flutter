@@ -18,6 +18,7 @@ import 'package:we_pei_yang_flutter/feedback/view/lake_home_page/lake_notifier.d
 import 'package:we_pei_yang_flutter/feedback/view/profile_page.dart';
 import 'package:we_pei_yang_flutter/home/view/wpy_page.dart';
 import 'package:we_pei_yang_flutter/main.dart';
+import 'package:we_pei_yang_flutter/schedule/model/exam_provider.dart';
 import 'package:we_pei_yang_flutter/studyroom/model/studyroom_provider.dart';
 import 'package:we_pei_yang_flutter/xiaotian/view/page/xiaotian_page.dart';
 
@@ -68,6 +69,8 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
+    // 退出再登录不会重启应用，进入首页时重新读取当前用户的考表。
+    context.read<ExamProvider>().readPref();
     _tabs = _buildTabs();
     _currentIndex = _indexForLegacyPage(widget.page);
     _tabController = _createTabController(_currentIndex);

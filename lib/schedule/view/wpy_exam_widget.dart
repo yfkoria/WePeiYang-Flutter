@@ -79,10 +79,7 @@ class WpyExamWidget extends StatelessWidget {
             padding: EdgeInsets.only(top: 35.r),
             itemCount: provider.unscheduled.length,
             itemBuilder: (context, i) {
-              var exam = provider.unscheduled[i];
-              var seat = exam.seat;
-              if (seat != '地点未安排') seat = '座位' + seat;
-              return _BuildingItem(exam: exam, seat: seat);
+              return _BuildingItem(exam: provider.unscheduled[i]);
             },
           ),
         ));
@@ -90,13 +87,9 @@ class WpyExamWidget extends StatelessWidget {
 }
 
 class _BuildingItem extends StatelessWidget {
-  const _BuildingItem({
-    required this.exam,
-    required this.seat,
-  });
+  const _BuildingItem({required this.exam});
 
   final Exam exam;
-  final String seat;
 
   @override
   Widget build(BuildContext context) {
@@ -129,42 +122,53 @@ class _BuildingItem extends StatelessWidget {
             padding: EdgeInsets.symmetric(horizontal: 30.w),
             child: Row(
               children: [
-                Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      (exam.name.length > 10)
-                          ? exam.name.substring(0, 12) + "..."
-                          : exam.name,
-                      style:
-                          TextUtil.base.PingFangSC.label(context).bold.sp(14),
-                    ),
-                    SizedBox(height: 5.h),
-                    Row(
-                      children: [
-                        Image.asset('assets/images/schedule/location.png',
-                            width: 13.r, height: 13.r),
-                        SizedBox(width: 8.w),
-                        Text(
-                          '${exam.location}-$seat',
-                          style: TextUtil.base.PingFangSC.normal
-                              .label(context)
-                              .sp(12),
-                        ),
-                      ],
-                    ),
-                  ],
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        exam.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style:
+                            TextUtil.base.PingFangSC.label(context).bold.sp(14),
+                      ),
+                      SizedBox(height: 5.h),
+                      Row(
+                        children: [
+                          Image.asset('assets/images/schedule/location.png',
+                              width: 13.r, height: 13.r),
+                          SizedBox(width: 8.w),
+                          Expanded(
+                            child: Text(
+                              exam.place,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextUtil.base.PingFangSC.normal
+                                  .label(context)
+                                  .sp(12),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
-                Spacer(),
+                SizedBox(width: 8.w),
                 Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Text(
-                      exam.arrange,
-                      style: TextUtil.base.PingFangSC.normal
-                          .sp(12)
-                          .primaryAction(context),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: 128.w),
+                      child: Text(
+                        exam.arrange,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextUtil.base.PingFangSC.normal
+                            .sp(12)
+                            .primaryAction(context),
+                      ),
                     ),
                     SizedBox(height: 4.h),
                     Text(
