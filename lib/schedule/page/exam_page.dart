@@ -12,6 +12,7 @@ import 'package:we_pei_yang_flutter/schedule/model/exam_provider.dart';
 
 import '../../commons/themes/wpy_theme.dart';
 import '../../commons/widgets/w_button.dart';
+import '../view/custom_exam_sheet.dart';
 
 class ExamPage extends StatefulWidget {
   @override
@@ -21,23 +22,21 @@ class ExamPage extends StatefulWidget {
 class _ExamPageState extends State<ExamPage> {
   get _color => WpyTheme.of(context).get(WpyColorKey.oldThirdActionColor);
 
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (CommonPreferences.firstClassesDialog.value) {
-        CommonPreferences.firstClassesDialog.value = false;
-        showDialog(
-            context: context,
-            barrierDismissible: true,
-            builder: (context) => ClassesNeedVPNDialog());
-      }
-
-      // 绑定办公网判断
-      if (!CommonPreferences.isBindTju.value) {
-        Navigator.pushNamed(context, AuthRouter.tjuBind);
-      }
-    });
+  Future<void> _refresh() async {
+    if (ModalRoute.of(context)?.isCurrent != true) return;
+    if (CommonPreferences.firstClassesDialog.value) {
+      CommonPreferences.firstClassesDialog.value = false;
+      await showDialog<void>(
+        context: context,
+        builder: (_) => ClassesNeedVPNDialog(),
+      );
+      if (!mounted) return;
+    }
+    if (!CommonPreferences.isBindTju.value) {
+      Navigator.pushNamed(context, AuthRouter.tjuBind);
+      return;
+    }
+    context.read<ExamProvider>().refreshExamByBackend(context);
   }
 
   @override
@@ -51,14 +50,19 @@ class _ExamPageState extends State<ExamPage> {
           onPressed: () => Navigator.pop(context)),
       actions: [
         IconButton(
+          tooltip: '添加考试',
+          icon: Icon(Icons.add, color: _color, size: 28.r),
+          onPressed: () => showCustomExamSheet(context),
+        ),
+        IconButton(
           icon: Icon(Icons.autorenew, color: _color, size: 28.r),
-          onPressed: () {
-            context.read<ExamProvider>().refreshExamByBackend(context);
-          },
+          onPressed: _refresh,
         ),
         SizedBox(width: 10.w),
       ],
-      systemOverlayStyle: SystemUiOverlayStyle.dark,
+      systemOverlayStyle: WpyTheme.of(context).isDarkTheme
+          ? SystemUiOverlayStyle.light
+          : SystemUiOverlayStyle.dark,
     );
 
     return Scaffold(
@@ -121,22 +125,19 @@ class _ExamPageState extends State<ExamPage> {
     int code = exam.name.hashCode + DateTime.now().day;
 
     var unfinishedColor = _scheduleColor[code % _scheduleColor.length];
-    var name = exam.name;
-    if (name.length >= 10) name = name.substring(0, 10) + '...';
+    final target = exam.scheduledDate;
     String remain = '';
-    if (finished) {
-      remain = '';
-    } else if (exam.date == '时间未安排') {
+    if (!finished && target == null) {
       remain = 'Unknown';
-    } else {
-      var now = DateTime.now();
-      var realNow = DateTime(now.year, now.month, now.day);
-      var target = DateTime.parse(exam.date);
-      var diff = target.difference(realNow).inDays;
-      remain = (diff == 0) ? 'Today' : '${diff}day${diff==1?'':'s'}';
+    } else if (!finished && target != null) {
+      final diff = target.difference(DateUtils.dateOnly(DateTime.now())).inDays;
+      remain = diff == 0 ? 'Today' : '${diff}day${diff == 1 ? '' : 's'}';
     }
-    var seat = exam.seat;
-    if (seat != '地点未安排') seat = '座位' + seat;
+    final foreground = finished
+        ? WpyTheme.of(context).get(WpyColorKey.infoTextColor)
+        : Colors.white;
+    final cardText = TextUtil.base.customColor(foreground);
+    final custom = context.read<ExamProvider>().isCustom(exam);
     return Padding(
       padding: EdgeInsets.fromLTRB(0, 4.h, 14.w, 4.h),
       child: ClipRRect(
@@ -148,63 +149,75 @@ class _ExamPageState extends State<ExamPage> {
                 : unfinishedColor,
           ),
           child: InkWell(
-            onTap: () {},
+            onTap:
+                custom ? () => showCustomExamSheet(context, exam: exam) : null,
             borderRadius: BorderRadius.circular(10.r),
             splashFactory: InkRipple.splashFactory,
             child: Stack(
               children: [
+                if (remain.isNotEmpty)
+                  Positioned.fill(
+                    child: FractionallySizedBox(
+                      alignment: Alignment.bottomRight,
+                      widthFactor: 0.5,
+                      child: FittedBox(
+                        alignment: Alignment.bottomRight,
+                        fit: BoxFit.scaleDown,
+                        child: Text(remain,
+                            style: TextUtil.base.Fourche.bold.italic
+                                .customColor(foreground.withValues(alpha: 0.12))
+                                .sp(55)),
+                      ),
+                    ),
+                  ),
                 DefaultTextStyle(
-                  style: TextStyle(
-                      color: finished
-                          ? WpyTheme.of(context).get(WpyColorKey.oldHintColor)
-                          : WpyTheme.of(context)
-                              .get(WpyColorKey.primaryBackgroundColor)),
+                  style: TextStyle(color: foreground),
                   child: Padding(
                     padding:
                         EdgeInsets.symmetric(horizontal: 16.w, vertical: 12.h),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(name, style: TextUtil.base.sp(20)),
+                        Text(exam.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: cardText.sp(20)),
                         SizedBox(height: 10.h),
                         Row(
                           children: [
-                            Spacer(),
-                            Text(exam.arrange,
-                                style: TextUtil.base.w500.sp(18)),
+                            if (custom) ...[
+                              Icon(Icons.edit_outlined,
+                                  size: 17.r, color: foreground),
+                              SizedBox(width: 8.w),
+                            ],
+                            Expanded(
+                              child: Text(exam.arrange,
+                                  textAlign: TextAlign.end,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: cardText.w500.sp(18)),
+                            ),
                           ],
                         ),
                         Row(
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
                             Icon(Icons.location_on_outlined,
-                                size: 17.r,
-                                color: finished
-                                    ? WpyTheme.of(context)
-                                        .get(WpyColorKey.oldHintColor)
-                                    : WpyTheme.of(context).get(
-                                        WpyColorKey.primaryBackgroundColor)),
+                                size: 17.r, color: foreground),
                             SizedBox(width: 3.w),
-                            Text('${exam.location}-$seat',
-                                overflow: TextOverflow.ellipsis,
-                                style: TextUtil.base.w300.sp(14)),
-                            Spacer(),
-                            Text(exam.date, style: TextUtil.base.w500.sp(14)),
+                            Expanded(
+                              child: Text(exam.place,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: cardText.w300.sp(14)),
+                            ),
+                            SizedBox(width: 8.w),
+                            Text(target == null ? '时间未安排' : exam.date,
+                                style: cardText.w500.sp(14)),
                           ],
                         ),
                       ],
                     ),
-                  ),
-                ),
-                Positioned(
-                  right: 0,
-                  bottom: 1.h,
-                  child: Text(
-                    remain,
-                    style: TextUtil.base.Fourche.bold.italic
-                        .examRemain(context)
-                        .h(0)
-                        .sp(55),
                   ),
                 ),
               ],
