@@ -83,6 +83,17 @@ class CommonPreferences {
   static final scheduleDayOverrides =
       PrefsBean<String>('scheduleDayOverrides', '{}');
   static final examData = PrefsBean<String>('examData');
+
+  // 短信登录可能没有学号，优先使用本次登录的手机号，避免沿用旧账号。
+  static String get examOwner {
+    if (userNumber.value.isNotEmpty) return userNumber.value;
+    if (phone.value.isNotEmpty) return 'phone:${phone.value}';
+    return account.value;
+  }
+
+  static PrefsBean<String> customExamData(String owner) =>
+      PrefsBean<String>('customExamData.$owner');
+
   static final customUpdatedAt =
       PrefsBean<int>('customUpdatedAt'); // 上次修改自定义课程的时间
   static final isBindTju = PrefsBean<bool>('bindtju');

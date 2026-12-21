@@ -9,66 +9,78 @@ import 'package:we_pei_yang_flutter/schedule/model/exam.dart';
 import 'package:we_pei_yang_flutter/schedule/network/schdule_service.dart';
 
 class ExamProvider with ChangeNotifier {
-  /// 所有考试
-  List<Exam> _exams = [];
+  String _owner = CommonPreferences.examOwner;
+  List<Exam> _schoolExams = [];
+  List<Exam> _customExams = [];
 
-  void set exams(List<Exam> newList) {
-    _exams = newList;
+  set exams(List<Exam> newList) {
+    _schoolExams = newList;
+    _groupExams();
+    notifyListeners();
+  }
 
-    /// 已完成的考试，判断比now早即可
-    _finished = [];
-    _exams.forEach((e) {
-      if (e.date == '时间未安排') return;
-      var target = DateTime.tryParse(e.date);
-      if (target == null) return;
-      if (target.isBefore(realNow)) _finished.add(e);
-    });
-    _finished.sort((a, b) => b.date.compareTo(a.date));
+  bool get canEditCustomExams =>
+      _owner.isNotEmpty && _owner == CommonPreferences.examOwner;
 
-    /// 未完成的考试，刚好为now这天或者在now之后（也包括未安排的考试）
-    _unfinished = [];
-    List<Exam> tmp = [];
-    _exams.forEach((e) {
-      if (e.date == '时间未安排') {
-        tmp.add(e);
-        return;
-      }
-      var target = DateTime.tryParse(e.date);
-      if (target == null) {
-        tmp.add(e);
-        return;
-      }
-      if (target.isAfter(realNow) || target.isAtSameMomentAs(realNow))
-        _unfinished.add(e);
-    });
+  bool isCustom(Exam exam) {
+    return !_schoolExams.contains(exam) &&
+        _customExams.any((item) => item.id == exam.id);
+  }
 
-    _unfinished.sort((a, b) => a.date.compareTo(b.date));
-    _unfinished.addAll(tmp);
+  bool saveCustomExam(Exam exam) {
+    if (!canEditCustomExams || _schoolExams.contains(exam)) return false;
+    final index = _customExams.indexWhere((item) => item.id == exam.id);
+    if (index == -1) {
+      _customExams.add(exam);
+    } else {
+      _customExams[index] = exam;
+    }
+    _saveCustomExams();
+    return true;
+  }
 
-    /// 未完成的、且有安排的考试，在[unfinished]的基础上滤去了时间未安排的课程
-    _unscheduled = [];
-    _exams.forEach((e) {
-      if (e.date == '时间未安排') return;
-      var target = DateTime.tryParse(e.date);
-      if (target == null) return;
-      if (target.isAfter(realNow) || target.isAtSameMomentAs(realNow))
-        _unscheduled.add(e);
-    });
-    _unscheduled.sort((a, b) => a.date.compareTo(b.date));
+  void deleteCustomExam(Exam exam) {
+    if (!canEditCustomExams || !isCustom(exam)) return;
+    _customExams.removeWhere((item) => item.id == exam.id);
+    _saveCustomExams();
+  }
+
+  void _saveCustomExams() {
+    CommonPreferences.customExamData(_owner).value =
+        json.encode(ExamTable(_customExams));
+    _groupExams();
     notifyListeners();
   }
 
   List<Exam> _finished = [];
+  List<Exam> _unfinished = [];
+  List<Exam> _upcoming = [];
 
   List<Exam> get finished => _finished;
-
-  List<Exam> _unfinished = [];
-
   List<Exam> get unfinished => _unfinished;
 
-  List<Exam> _unscheduled = [];
+  // 首页只展示已安排日期的未完成考试。
+  List<Exam> get unscheduled => _upcoming;
 
-  List<Exam> get unscheduled => _unscheduled;
+  void _groupExams() {
+    final today = DateUtils.dateOnly(DateTime.now());
+    final pending = <Exam>[];
+    _finished = [];
+    _upcoming = [];
+    for (final exam in [..._schoolExams, ..._customExams]) {
+      final date = exam.scheduledDate;
+      if (date == null) {
+        pending.add(exam);
+      } else if (date.isBefore(today)) {
+        _finished.add(exam);
+      } else {
+        _upcoming.add(exam);
+      }
+    }
+    _finished.sort((a, b) => b.date.compareTo(a.date));
+    _upcoming.sort((a, b) => a.date.compareTo(b.date));
+    _unfinished = [..._upcoming, ...pending];
+  }
 
   /// notifier中也写一个hideExam，就可以在从设置页面pop至主页时，令主页的WpyExamWidget进行rebuild
   void set hideExam(bool value) {
@@ -109,7 +121,7 @@ class ExamProvider with ChangeNotifier {
     ScheduleService.fetchExam(onResult: (exams) {
       this.exams = exams;
       try {
-        CommonPreferences.examData.value = json.encode(ExamTable(_exams));
+        CommonPreferences.examData.value = json.encode(ExamTable(exams));
       } catch (_) {}
       onSuccess?.call();
     }, onFailure: (e) {
@@ -117,27 +129,27 @@ class ExamProvider with ChangeNotifier {
     });
   }
 
-  /// 从缓存中读考表的数据，进入主页之前调用
   void readPref() {
-    if (CommonPreferences.examData.value == '') return;
+    _owner = CommonPreferences.examOwner;
+    _schoolExams = _readExams(CommonPreferences.examData);
+    _customExams = _owner.isEmpty
+        ? []
+        : _readExams(CommonPreferences.customExamData(_owner));
+    _groupExams();
+  }
+
+  List<Exam> _readExams(PrefsBean<String> data) {
+    if (data.value.isEmpty) return [];
     try {
-      this.exams = ExamTable.fromJson(
-              json.decode(CommonPreferences.examData.value))
-          .exams;
+      return ExamTable.fromJson(json.decode(data.value)).exams;
     } catch (_) {
-      CommonPreferences.examData.clear();
-      this.exams = [];
+      data.clear();
+      return [];
     }
   }
 
   /// 办公网解绑时清除数据
   void clear() {
     this.exams = [];
-  }
-
-  /// 由于Exam中的date只确切到天，所以本地时间也确切到天，这样便于计算
-  DateTime get realNow {
-    var now = DateTime.now();
-    return DateTime(now.year, now.month, now.day);
   }
 }
